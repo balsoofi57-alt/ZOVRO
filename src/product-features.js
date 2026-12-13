@@ -1,5 +1,5 @@
 'use strict';
-const BRAND={name:'ZOVRO',slogan:'ANYWHERE. ANYTIME. NEAR YOU.',defaultLanguage:'en',languages:['en','es'],languageDisplay:'English | Spanish'};
+const BRAND={name:'ZOVRO',slogan:'ANYWHERE. ANYTIME. NEAR YOU.',defaultLanguage:'en',languages:['en','ar','es','fr','zh'],languageDisplay:'English | العربية | Español | Français | 中文'};
 const PRODUCT_FEATURES={
 branding:{nightCityTheme:true,blueGoldBlack:true,noPeople:true,englishPrimary:true,spanishOptional:true},
 launchCore:{sosDispatch:false,nearbyProviders:true,messaging:true,locationSharing:true,ratings:true,securePayments:true,requestLifecycle:true,providerAvailability:true,smartMatch:true,iNeedHelp:true},
