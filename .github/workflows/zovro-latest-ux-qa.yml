@@ -2,7 +2,7 @@ name: ZOVRO Latest UX and Five Languages QA
 on:
   push:
     branches: ['testflight/zovro-latest-main-20261213']
-    paths: ['.github/workflows/zovro-latest-ux-qa.yml']
+    paths: ['.github/workflows/zovro-latest-ux-qa.yml', 'scripts/release-check.js', 'scripts/prepare-mobile.js', 'i18n.js', 'index.html', 'src/product-features.js']
 permissions:
   contents: read
 jobs:
