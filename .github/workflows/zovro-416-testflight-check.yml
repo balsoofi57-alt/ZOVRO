@@ -1,3 +1,4 @@
+# Repeat verification after GitHub run 49079575410 confirmed Apple upload success.
 name: ZOVRO Verify Latest Build 416 Internal TestFlight
 on:
   push:
