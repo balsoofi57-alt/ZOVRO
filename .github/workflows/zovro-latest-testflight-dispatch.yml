@@ -1,0 +1,48 @@
+name: ZOVRO Latest Five-Language Internal TestFlight Release
+on:
+  push:
+    branches:
+      - testflight/zovro-latest-main-20261213
+    paths:
+      - .github/workflows/zovro-latest-testflight-dispatch.yml
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm only dispatcher file changed since passing QA
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/zovro-latest-testflight-dispatch.yml"
+      - name: Verify required ZOVRO full QA succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RESULT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/49079480626" --jq '.conclusion')"
+          test "$RESULT" = success
+          echo "PRERELEASE_FULL_QA=SUCCESS"
+      - name: Verify Apple Connect credentials and agreements
+        env:
+          ZOVRO_APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.ZOVRO_APP_STORE_CONNECT_API_KEY_ID }}
+          ZOVRO_APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ZOVRO_APP_STORE_CONNECT_ISSUER_ID }}
+          ZOVRO_APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64: ${{ secrets.ZOVRO_APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64 }}
+        run: node scripts/apple-release-preflight.js
+      - name: Dispatch guarded iOS workflow with internal TestFlight upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "testflight/zovro-latest-main-20261213"
+          gh workflow run ios-release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f upload_testflight=true
+          echo 'LATEST_ZOVRO_INTERNAL_RELEASE=DISPATCHED'
+          echo 'This does not submit an app for public App Store review.' >> "$GITHUB_STEP_SUMMARY"
