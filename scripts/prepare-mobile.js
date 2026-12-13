@@ -30,12 +30,14 @@ if (clears !== 3) throw new Error('Mobile parity: expected three session-clear p
 html = html.replaceAll(tokenClear, 'void window.ZOVRO_SECURE_SESSION?.remove?.()');
 // secure-session.js is loaded after the inline app and restores native credentials.
 // Keep the original web boot path, request flow, visuals and all linked client files.
-const state='<div id="state" class="state">Checking API…</div>';
-const chooser='<div style="display:flex;align-items:center;gap:8px"><select id="zovroLanguage" class="state" aria-label="Language" onchange="ZOVRO_I18N.setLanguage(this.value)"><option value="en">English</option><option value="es">Español</option></select><div id="state" class="state">Checking API…</div></div>';
-if(html.includes(state))html=html.replace(state,chooser);
+// Language selector is created within Profile/More by i18n.js for every platform.
+// The web HTML already loads all five translations; do not add a second header selector.
+if(!html.includes('<script src="i18n.js?v=20261213-five-languages"></script>')) {
+  throw new Error('Mobile parity: five-language translator script missing');
+}
 // The website already includes private-profile UI; inject it only once in mobile.
 html=html.replace('<script src="profile-security-client.js"></script>','');
-if(!html.includes('<script src="i18n.js"></script>'))html=html.replace('</body>','<script src="biometric-client.js"></script>\n<script src="secure-session.js"></script>\n<script src="i18n.js"></script>\n<script src="consent-client.js"></script>\n<script src="profile-security-client.js"></script>\n<script src="payment-client.js"></script>\n<script src="push-client.js"></script>\n<script src="payment-ui.js"></script>\n<script src="support-center.js"></script>\n</body>');
+if(!html.includes('<script src="secure-session.js"></script>'))html=html.replace('</body>','<script src="biometric-client.js"></script>\n<script src="secure-session.js"></script>\n<script src="consent-client.js"></script>\n<script src="profile-security-client.js"></script>\n<script src="payment-client.js"></script>\n<script src="push-client.js"></script>\n<script src="payment-ui.js"></script>\n<script src="support-center.js"></script>\n</body>');
 fs.writeFileSync(path.join(out,'index.html'),html);
 for(const name of ['manifest.webmanifest','service-worker.js','privacy.html','terms.html','support.html','biometric-client.js','secure-session.js','i18n.js','consent-client.js','profile-security-client.js','profile-photo-client.js','provider-identity-client.js','phone-verification-client.js','support-chat.js','support-assistant.js','admin.html','admin-requests-client.js','support-policy.js','support-policy-page.js','phone-input-client.js','password-recovery-client.js','payment-client.js','push-client.js','payment-ui.js','support-center.js','website-final.css','website-final.js','service-art.js','provider-service-picker.js','transport-client.js','home-ux-client.js','home-ux.css','address-autocomplete.js'])fs.copyFileSync(path.join(root,name),path.join(out,name));
 fs.mkdirSync(path.join(out,'src'),{recursive:true});
