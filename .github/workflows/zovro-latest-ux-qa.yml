@@ -1,0 +1,49 @@
+name: ZOVRO Latest UX and Five Languages QA
+on:
+  push:
+    branches: ['testflight/zovro-latest-main-20261213']
+    paths: ['.github/workflows/zovro-latest-ux-qa.yml']
+permissions:
+  contents: read
+jobs:
+  verify-web-and-mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test multilingual translation behavior
+        run: |
+          set -euo pipefail
+          node --check i18n.js
+          node --test scripts/i18n-runtime.test.js
+      - name: Check five-language mobile and home UI integration
+        run: |
+          set -euo pipefail
+          npm run product:check
+          npm run home:check
+          npm run address:check
+          npm run gps:check
+          npm run transport:check
+          npm run ui:dedupe-check
+          npm run mobile:prepare
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('www/index.html').read_text()
+          assert 'i18n.js?v=20261213-five-languages' in s
+          assert 'home-ux-client.js?v=20261116b' in s
+          assert 'home-ux.css?v=20261116b' in s
+          assert 'id="reqAddress"' in s
+          assert 'id="reqLocationRefresh"' in s
+          assert 'id="transportDropoff"' in s
+          assert 'id="zovroLanguage"' not in s
+          assert "SUPPORTED=['en','ar','es','fr','zh']" in Path('www/i18n.js').read_text()
+          assert Path('www/home-ux-client.js').is_file()
+          print('FIVE_LANGUAGES_LATEST_HOME_BUNDLE_VERIFIED=TRUE')
+          PY
+      - name: Run full existing ZOVRO QA suite
+        run: npm run qa:all
