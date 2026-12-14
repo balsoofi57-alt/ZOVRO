@@ -3,6 +3,8 @@ const {createServer}=require('node:http');
 const {once}=require('node:events');
 const {randomUUID}=require('node:crypto');
 const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
 const {createStagingPasswordlessFlow}=require('../backend/passwordless-staging-flow');
 const {createPasswordlessOtpRoute}=require('../backend/passwordless-otp-http');
@@ -27,9 +29,35 @@ async function startPreview(){
       safeUser:({id,role})=>({id,role}),audit:(db,_actor,action)=>db.audit.push(action),consumeVerifiedChallenge
     })});
   const route=createPasswordlessOtpRoute({enabled:true,service:flow});
-  const server=createServer((req,res)=>route(req,res,(_req,r)=>{
-    r.writeHead(404,{'Cache-Control':'no-store'});r.end();
-  }).catch(()=>{res.writeHead(500);res.end();}));
+  const files=new Map([
+    ['/',['preview/passwordless.html','text/html']],
+    ['/passwordless-input.js',['passwordless-input.js','application/javascript']],
+    ['/passwordless-api-client.js',['passwordless-api-client.js','application/javascript']],
+    ['/preview/passwordless-ui.js',['preview/passwordless-ui.js','application/javascript']]
+  ]);
+  function previewUi(req,res){
+    if(req.method==='GET'&&files.has(req.url)){
+      const [path,type]=files.get(req.url);
+      res.writeHead(200,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+        'X-Content-Type-Options':'nosniff'});
+      res.end(readFileSync(join(__dirname,'..',path)));return;
+    }
+    if(req.url==='/api/preview/session'&&['POST','GET'].includes(req.method)){
+      const bearer=/^Bearer ([a-f0-9-]{36})$/.exec(req.headers.authorization||'')?.[1];
+      const cookie=/(?:^|;\s*)zovro_fixture=([a-f0-9-]{36})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
+      const token=req.method==='POST'?bearer:cookie;
+      const user=token&&accounts.users.find(u=>accounts.sessions.some(s=>s.token===token&&s.userId===u.id));
+      const headers={'Content-Type':'application/json','Cache-Control':'no-store'};
+      if(user&&req.method==='POST')headers['Set-Cookie']='zovro_fixture='+token+'; HttpOnly; SameSite=Strict; Path=/api/preview/session';
+      res.writeHead(user?200:401,headers);
+      res.end(JSON.stringify(user?{user:{id:user.id,role:user.role}}:{error:'Sign in required'}));return;
+    }
+    res.writeHead(404,{'Cache-Control':'no-store'});res.end();
+  }
+  const server=createServer((req,res)=>route(req,res,previewUi).catch(()=>{
+    if(!res.headersSent)res.writeHead(500);res.end();
+  }));
   server.listen(0,'127.0.0.1');
   try{await once(server,'listening');}
   catch(error){database.close();throw error;}
