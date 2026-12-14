@@ -1,0 +1,127 @@
+name: ZOVRO Face ID 417.1 internal TestFlight (one-time)
+on:
+  push:
+    branches: [testflight/zovro-faceid-4171-internal-once]
+    paths: [.github/workflows/zovro-faceid-4171-internal-once.yml]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: zovro-faceid-4171-internal-upload
+  cancel-in-progress: false
+jobs:
+  upload-internal:
+    if: github.event_name == 'push' && github.run_attempt == 1 && github.ref == 'refs/heads/testflight/zovro-faceid-4171-internal-once'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download and verify the exact approved signed IPA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16794438649/zip" \
+            -o "$RUNNER_TEMP/faceid-artifact.zip"
+          printf '%s  %s\n' b8e022fb17e7e6e12cbe97693fb672a9b0ad3460254f92881182cd44ed78c18c \
+            "$RUNNER_TEMP/faceid-artifact.zip" | shasum -a 256 -c -
+          python3 - <<'PY'
+          import os, pathlib, plistlib, zipfile
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "faceid-artifact.zip") as z:
+              members = [n for n in z.namelist() if n.endswith(".ipa") and not n.endswith("/")]
+              assert len(members) == 1, "Expected exactly one IPA"
+              (root / "zovro-faceid.ipa").write_bytes(z.read(members[0]))
+          with zipfile.ZipFile(root / "zovro-faceid.ipa") as z:
+              plists = [n for n in z.namelist() if n.startswith("Payload/") and n.count("/") == 2 and n.endswith(".app/Info.plist")]
+              assert len(plists) == 1, "Expected one top-level app"
+              app = plists[0].removesuffix("Info.plist")
+              info = plistlib.loads(z.read(plists[0]))
+              assert info.get("CFBundleIdentifier") == "com.zovro.app", "Unexpected bundle"
+              assert info.get("CFBundleVersion") == "417.1", "Unexpected build number"
+              assert info.get("NSFaceIDUsageDescription"), "Face ID usage text missing"
+              assert app + "_CodeSignature/CodeResources" in z.namelist(), "Missing app signature"
+              assert app + "public/biometric-client.js" in z.namelist(), "Missing Face ID client"
+              assert b"Continue with Face ID" in z.read(app + "public/index.html"), "Missing Face ID UI"
+          print("APPROVED_ARTIFACT_VERIFIED=417.1")
+          PY
+      - name: Prepare Apple read-only preflight
+        run: python3 -m pip install --quiet 'PyJWT[crypto]==2.10.1' --target "$RUNNER_TEMP/apple-python"
+      - name: Validate and upload once, internal only
+        shell: bash
+        env:
+          KEY_ID: ${{ secrets.ZOVRO_APP_STORE_CONNECT_API_KEY_ID }}
+          ISSUER: ${{ secrets.ZOVRO_APP_STORE_CONNECT_ISSUER_ID }}
+          PRIVATE_KEY_B64: ${{ secrets.ZOVRO_APP_STORE_CONNECT_API_PRIVATE_KEY_BASE64 }}
+          PYTHONPATH: ${{ runner.temp }}/apple-python
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$KEY_ID" =~ ^[A-Za-z0-9]+$ && -n "$ISSUER" && -n "$PRIVATE_KEY_B64" ]]
+          dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$dir"
+          key="$dir/AuthKey_$KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$PRIVATE_KEY_B64" | /usr/bin/base64 -D > "$key"
+          chmod 600 "$key"
+          export KEY_FILE="$key"
+          cat > "$RUNNER_TEMP/faceid-release-read.py" <<'PY'
+          import json, os, sys, time, urllib.parse, urllib.request, http.client
+          import jwt
+          from pathlib import Path
+          def read(path, query=None):
+              now = int(time.time())
+              bearer = jwt.encode({"iss":os.environ["ISSUER"],"iat":now,"exp":now+600,"aud":"appstoreconnect-v1"},
+                                  Path(os.environ["KEY_FILE"]).read_bytes(),algorithm="ES256",
+                                  headers={"kid":os.environ["KEY_ID"]})
+              url = "https://api.appstoreconnect.apple.com" + path
+              if query:
+                  url += "?" + urllib.parse.urlencode(query)
+              req = urllib.request.Request(url,headers={"Authorization":"Bearer "+bearer})
+              with urllib.request.urlopen(req,timeout=20) as res:
+                  return json.load(res)
+          apps = read("/v1/apps",{"filter[bundleId]":"com.zovro.app"})["data"]
+          if len(apps)!=1:
+              sys.exit("ZOVRO_APP_NOT_UNIQUE")
+          app = apps[0]["id"]
+          groups = read("/v1/betaGroups",{"filter[app]":app,"limit":200})
+          if groups.get("links",{}).get("next"):
+              sys.exit("BETA_GROUP_LIST_INCOMPLETE")
+          ga = groups["data"]
+          if any(g["attributes"].get("hasAccessToAllBuilds") is True for g in ga if g["attributes"].get("isInternalGroup") is not True):
+              sys.exit("EXTERNAL_AUTOMATIC_DISTRIBUTION_DETECTED")
+          internal = [g["id"] for g in ga if g["attributes"].get("isInternalGroup") is True and g["attributes"].get("hasAccessToAllBuilds") is True]
+          if len(internal)!=1 or not read(f"/v1/betaGroups/{internal[0]}/betaTesters",{"limit":1})["data"]:
+              sys.exit("EXISTING_INTERNAL_GROUP_NOT_READY")
+          def builds():
+              return read("/v1/builds",{"filter[app]":app,"filter[version]":"417.1","limit":10})["data"]
+          if sys.argv[1]=="preflight":
+              if builds():
+                  sys.exit("BUILD_417_1_ALREADY_PRESENT_DO_NOT_REUPLOAD")
+              print("INTERNAL_ONLY_PREFLIGHT=PASS")
+              sys.exit(0)
+          for _ in range(18):
+              found=builds()
+              if len(found)==1:
+                  b=found[0]
+                  if b["attributes"]["processingState"] in ("FAILED","INVALID"):
+                      sys.exit("APPLE_PROCESSING_FAILED")
+                  if b["attributes"]["processingState"]=="VALID":
+                      detail=read(f"/v1/builds/{b['id']}/buildBetaDetail")["data"]["attributes"]
+                      state=detail["internalBuildState"]
+                      if state in ("READY_FOR_BETA_TESTING","IN_BETA_TESTING"):
+                          print("APPLE_INTERNAL_TESTFLIGHT_417_1="+state)
+                          sys.exit(0)
+              time.sleep(20)
+          print("APPLE_INTERNAL_TESTFLIGHT_417_1=PENDING")
+          PY
+          python3 "$RUNNER_TEMP/faceid-release-read.py" preflight
+          ipa="$RUNNER_TEMP/zovro-faceid.ipa"
+          xcrun altool --validate-app -f "$ipa" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+          xcrun altool --upload-app -f "$ipa" -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+          echo "APPLE_UPLOAD_ACCEPTED=417.1"
+          python3 "$RUNNER_TEMP/faceid-release-read.py" verify
