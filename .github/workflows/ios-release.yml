@@ -10,7 +10,7 @@ on:
         type: boolean
 
   push:
-    branches: [main, store-release-prep, zovro-final-deploy]
+    branches: [main, store-release-prep, zovro-final-deploy, review/zovro-faceid-416-next]
     paths:
       - '*.html'
       - '*.js'

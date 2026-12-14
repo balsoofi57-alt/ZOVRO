@@ -42,14 +42,16 @@
     "auth:phone-recovery-check": "node scripts/phone-recovery-ux-check.js",
     "support:terms-check": "node scripts/support-terms-check.js",
     "provider:identity-check": "node scripts/provider-identity-check.js",
-    "updates:check": "node --test scripts/easy-internal-updates.test.js"
+    "updates:check": "node --test scripts/easy-internal-updates.test.js",
+    "auth:biometric-check": "node --test scripts/biometric-session-check.test.js"
   },
   "dependencies": {
     "@capacitor/core": "^7.0.0",
     "@capacitor-community/stripe": "7.2.0",
     "@onesignal/capacitor-plugin": "1.1.9",
     "capacitor-secure-storage-plugin": "0.12.0",
-    "leaflet": "1.9.4"
+    "leaflet": "1.9.4",
+    "@aparajita/capacitor-biometric-auth": "9.1.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
