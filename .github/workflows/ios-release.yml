@@ -122,6 +122,10 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
+      - name: Verify Face ID preview safeguards
+        if: github.ref == 'refs/heads/review/zovro-faceid-416-next'
+        run: npm run auth:biometric-check
+
       - name: Prepare current mobile bundle
         env:
           ZOVRO_API_URL: https://zovro-api-final.onrender.com
