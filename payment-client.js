@@ -5,6 +5,17 @@
   const token=()=>window.ZOVRO_SESSION_TOKEN||'';
   const stripePlugin=()=>window.Capacitor?.Plugins?.Stripe||window.Capacitor?.Plugins?.StripePlugin||null;
 
+  const platform=()=>window.Capacitor?.getPlatform?.();
+  const applePayReady=c=>platform()==='ios'&&c?.applePayEnabled===true
+    && /^merchant\.[A-Za-z0-9.-]+$/.test(String(c.applePayMerchantId||''));
+  const googlePayReady=c=>platform()==='android'&&c?.googlePayEnabled===true;
+
+  function checkedSheetResult(result,label){
+    if(result?.paymentResult==='paymentSheetCompleted')return result;
+    if(result?.paymentResult==='paymentSheetCanceled')throw new Error(label+' cancelled');
+    throw new Error(label+' could not be confirmed');
+  }
+
   async function api(path,options={}){
     const headers=Object.assign({'content-type':'application/json'},options.headers||{});
     const t=token(); if(t) headers.authorization='Bearer '+t;
@@ -23,6 +34,9 @@
     if(!p) throw new Error('Native Stripe plugin is unavailable on this device');
     const c=await getPaymentConfig();
     if(!c.publishableKey) throw new Error('Stripe publishable key is not configured');
+    if(cfg().paymentSandboxOnly===true&&!(c.stripeTestMode===true&&c.publishableKey.startsWith('pk_test_'))){
+      throw new Error('Stripe test mode must be verified before using this preview');
+    }
     await p.initialize({publishableKey:c.publishableKey});
     return {plugin:p,config:c};
   }
@@ -41,18 +55,17 @@
       opts.customerId=intent.customerId;
       opts.customerEphemeralKeySecret=intent.customerEphemeralKeySecret;
     }
-    if(config.applePayEnabled&&config.applePayMerchantId){
+    if(applePayReady(config)){
       opts.enableApplePay=true;
       opts.applePayMerchantId=config.applePayMerchantId;
     }
-    if(config.googlePayEnabled){
+    if(googlePayReady(config)){
       opts.enableGooglePay=true;
       opts.GooglePayIsTesting=!!config.googlePayTestEnv;
     }
     await plugin.createPaymentSheet(opts);
     const result=await plugin.presentPaymentSheet();
-    if(result?.paymentResult&&String(result.paymentResult).toLowerCase().includes('cancel')) throw new Error('Payment cancelled');
-    return result;
+    return checkedSheetResult(result,'Payment');
   }
 
   async function tipRequest(requestId,amountCents){
@@ -71,18 +84,17 @@
       opts.customerId=intent.customerId;
       opts.customerEphemeralKeySecret=intent.customerEphemeralKeySecret;
     }
-    if(config.applePayEnabled&&config.applePayMerchantId){
+    if(applePayReady(config)){
       opts.enableApplePay=true;
       opts.applePayMerchantId=config.applePayMerchantId;
     }
-    if(config.googlePayEnabled){
+    if(googlePayReady(config)){
       opts.enableGooglePay=true;
       opts.GooglePayIsTesting=!!config.googlePayTestEnv;
     }
     await plugin.createPaymentSheet(opts);
     const result=await plugin.presentPaymentSheet();
-    if(result?.paymentResult&&String(result.paymentResult).toLowerCase().includes('cancel')) throw new Error('Tip payment cancelled');
-    return result;
+    return checkedSheetResult(result,'Tip payment');
   }
 
   async function capabilities(){
@@ -90,8 +102,8 @@
     return {
       native:!!stripePlugin(),
       configured:!!c.stripeConfigured,
-      applePay:!!(c.applePayEnabled&&c.applePayMerchantId),
-      googlePay:!!c.googlePayEnabled,
+      applePay:!!stripePlugin()&&applePayReady(c),
+      googlePay:!!stripePlugin()&&googlePayReady(c),
       savedCards:!!c.savedCardsEnabled,
       cardScan:'native-when-supported'
     };

@@ -31,6 +31,7 @@ function mobilePaymentConfig(req,res,next){
       stripeConfigured:payments.configured(),
       webhookConfigured:payments.webhookConfigured(),
       publishableKey:publishableKey(),
+      stripeTestMode:payments.configured()&&/^sk_test_/.test(String(process.env.STRIPE_SECRET_KEY||'').trim())&&Boolean(publishableKey()?.startsWith('pk_test_')),
       currency:payments.currency,
       platformFeeBps:payments.feeBps(),
       savedCardsEnabled:payments.configured(),
