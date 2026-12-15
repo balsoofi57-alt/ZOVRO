@@ -1,14 +1,26 @@
 'use strict';
 const fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'www');
+// This branch builds only a payment sandbox preview. Never inherit the
+// normal API URL or channel from signed release workflows.
+const channel=process.env.ZOVRO_BUILD_CHANNEL;
+if(channel!=='apple-pay-sandbox')throw new Error('This branch requires ZOVRO_BUILD_CHANNEL=apple-pay-sandbox');
+if(!process.env.ZOVRO_SANDBOX_API_URL)throw new Error('Set ZOVRO_SANDBOX_API_URL to the isolated sandbox API origin');
+const sandboxApi=new URL(process.env.ZOVRO_SANDBOX_API_URL);
+const productionHosts=['zovro-api-final.onrender.com','zovro.work'];
+const host=sandboxApi.hostname.replace(/\.$/,'');
+if(sandboxApi.protocol!=='https:'||sandboxApi.username||sandboxApi.password||
+   sandboxApi.pathname!=='/'||sandboxApi.search||sandboxApi.hash||
+   productionHosts.some(domain=>host===domain||host.endsWith('.'+domain))){
+  throw new Error('ZOVRO_SANDBOX_API_URL must be a separate HTTPS origin, not production');
+}
+const api=sandboxApi.origin;
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const api=(process.env.ZOVRO_API_URL||'https://zovro-api-final.onrender.com').replace(/\/$/,'');
 const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
-const channel=process.env.ZOVRO_BUILD_CHANNEL||'release';
 const oneSignalAppId=String(process.env.ONESIGNAL_APP_ID||'7992b022-6c11-4a66-bad4-8cbd114266d0').trim();
 const mapTileUrl=String(process.env.ZOVRO_MAP_TILE_URL||'https://tile.openstreetmap.org/{z}/{x}/{y}.png').trim();
-html=html.replace('<head>','<head><script>window.ZOVRO_CONFIG={apiBase:'+JSON.stringify(api)+',appVersion:'+JSON.stringify(pkg.version)+',buildChannel:'+JSON.stringify(channel)+',oneSignalAppId:'+JSON.stringify(oneSignalAppId)+',mapTileUrl:'+JSON.stringify(mapTileUrl)+'};<\/script>');
+html=html.replace('<head>','<head><script>window.ZOVRO_CONFIG={paymentSandboxOnly:true,apiBase:'+JSON.stringify(api)+',appVersion:'+JSON.stringify(pkg.version)+',buildChannel:'+JSON.stringify(channel)+',oneSignalAppId:'+JSON.stringify(oneSignalAppId)+',mapTileUrl:'+JSON.stringify(mapTileUrl)+'};<\/script>');
 // The native bundle must track the actual production index.html, not older bootstrap strings.
 function replaceExactly(label, before, after) {
   const matches = html.split(before).length - 1;
@@ -47,4 +59,4 @@ fs.copyFileSync(path.join(leafletDist,'leaflet.js'),path.join(out,'assets','leaf
 fs.copyFileSync(path.join(leafletDist,'leaflet.css'),path.join(out,'assets','leaflet','leaflet.css'));
 fs.cpSync(path.join(leafletDist,'images'),path.join(out,'assets','leaflet','images'),{recursive:true});
 fs.cpSync(path.join(root,'assets'),path.join(out,'assets'),{recursive:true});
-console.log('Prepared ZOVRO mobile bundle',JSON.stringify({api,version:pkg.version,channel,oneSignalAppId,webDir:'www',secureSession:true,biometricUnlock:true,legalConsent:true,privateProfile:true,liveMaps:true,supportCenter:true,mapLibrary:'leaflet-local',mapTileUrl}));
+console.log('Prepared ZOVRO mobile bundle',JSON.stringify({api,version:pkg.version,channel,paymentSandboxOnly:true,oneSignalAppId,webDir:'www',secureSession:true,biometricUnlock:true,legalConsent:true,privateProfile:true,liveMaps:true,supportCenter:true,mapLibrary:'leaflet-local',mapTileUrl}));
