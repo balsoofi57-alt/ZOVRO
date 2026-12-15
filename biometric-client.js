@@ -83,10 +83,10 @@
     const saved=await window.ZOVRO_SECURE_SESSION?.hasSavedSession?.();if(!saved)return;
     const host=password.closest('.field')||password.parentElement;if(!host)return;
     const btn=document.createElement('button');
-    btn.type='button';btn.id=LOGIN_BUTTON_ID;btn.className='btn ghost';btn.style.cssText='width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px';
-    btn.innerHTML='<span aria-hidden="true">◉</span> Sign in with Face ID';
+    btn.type='button';btn.id=LOGIN_BUTTON_ID;btn.className='btn primary';btn.style.cssText='width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px';
+    btn.innerHTML='<span aria-hidden="true">◉</span> Sign in with Face ID / biometrics';
     btn.onclick=unlockSavedSession;
-    host.insertAdjacentElement('afterend',btn);
+    host.insertAdjacentElement('beforebegin',btn);
   }
   function shouldProtect(){return enabled()}
   window.ZOVRO_BIOMETRIC={check,authenticate,enable,disable,unlockSavedSession,renderLoginShortcut,shouldProtect,status:()=>({enabled:enabled(),native:!!plugin()})};
