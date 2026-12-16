@@ -20,3 +20,6 @@ const source=require('node:fs').readFileSync(require('node:path').join(__dirname
 const changeOrder=source.slice(source.indexOf('const changeOrder='),source.indexOf('const approveOrder='));
 assert.match(changeOrder,/if\(\['payment_pending','paid_held','released','refund_pending'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Change orders must reject pending payments');
 console.log('ZOVRO pending-payment change-order source guard passed.');
+
+const quoteRoute=source.slice(source.indexOf('const quote='),source.indexOf('const changeOrder='));
+assert.match(quoteRoute,/if\(\['payment_pending','paid_held','released','refund_pending'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Quotes must reject pending payments');
