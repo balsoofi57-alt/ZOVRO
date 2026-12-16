@@ -1,0 +1,25 @@
+name: ZOVRO isolated Face ID TestFlight dispatch
+on:
+  push:
+    branches: [qa/native-faceid-testflight-20261216]
+    paths: ['.github/workflows/faceid-testflight-once.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify isolated source and successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "f62932f7c6245093958491fe7b89ade5542e5928"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/faceid-testflight-once.yml"
+          test "$(gh run view 49820462034 --json conclusion --jq .conclusion)" = success
+          test "$(gh run view 49820462034 --json headSha --jq .headSha)" = f62932f7c6245093958491fe7b89ade5542e5928
+          gh workflow run ios-release.yml --ref qa/native-faceid-testflight-20261216 -f upload_testflight=true
