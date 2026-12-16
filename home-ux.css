@@ -137,3 +137,15 @@ body.z-silver-layout .top .z-notification-bell:focus-visible{outline:3px solid #
  #zHomeTools .z-home-help-panel p{max-width:none;text-align:center}
  #zHomeTools .z-home-search-results{position:relative;top:auto;margin-top:5px}
 }
+
+/* Service cards: consistent sizing, readable labels and silver surfaces. */
+body.z-silver-layout #zCategoryGrid{gap:12px;grid-auto-rows:1fr}
+body.z-silver-layout #zCategoryGrid .z-category{min-width:0;height:100%;border-radius:12px!important;background:#e7edf4!important;box-shadow:none!important}
+body.z-silver-layout #zCategoryGrid .z-category-label{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+@media(max-width:700px){
+ body.z-silver-layout #zCategoryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ body.z-silver-layout #zCategoryGrid .z-category{min-height:96px;padding:12px 10px}
+}
+@media(max-width:320px){
+ body.z-silver-layout #zCategoryGrid{grid-template-columns:minmax(0,1fr)}
+}
