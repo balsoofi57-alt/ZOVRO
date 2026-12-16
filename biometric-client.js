@@ -2,7 +2,17 @@
   'use strict';
   const PREF='zovroBiometricUnlock';
   const LOGIN_BUTTON_ID='zovroFaceIdLogin';
-  const plugin=()=>window.Capacitor?.Plugins?.BiometricAuthNative||window.Capacitor?.Plugins?.BiometricAuth||null;
+  const plugin=()=>{
+    const cap=window.Capacitor;
+    if(!cap)return null;
+    for(const name of ['BiometricAuthNative','BiometricAuth']){
+      if(typeof cap.isPluginAvailable==='function'&&!cap.isPluginAvailable(name))continue;
+      const p=cap.Plugins?.[name];
+      if(p)return p;
+      if(typeof cap.registerPlugin==='function'&&typeof cap.isPluginAvailable==='function'&&cap.isPluginAvailable(name))return cap.registerPlugin(name);
+    }
+    return null;
+  };
   const enabled=()=>localStorage.getItem(PREF)==='1';
   const setEnabled=value=>{if(value)localStorage.setItem(PREF,'1');else localStorage.removeItem(PREF)};
   async function check(){
