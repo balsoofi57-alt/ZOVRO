@@ -2,7 +2,17 @@
   'use strict';
   const PREF='zovroBiometricUnlock';
   const LOGIN_BUTTON_ID='zovroFaceIdLogin';
-  const plugin=()=>window.Capacitor?.Plugins?.BiometricAuthNative||window.Capacitor?.Plugins?.BiometricAuth||null;
+  const plugin=()=>{
+    const cap=window.Capacitor;
+    if(!cap)return null;
+    for(const name of ['BiometricAuthNative','BiometricAuth']){
+      if(typeof cap.isPluginAvailable==='function'&&!cap.isPluginAvailable(name))continue;
+      const p=cap.Plugins?.[name];
+      if(p)return p;
+      if(typeof cap.registerPlugin==='function'&&typeof cap.isPluginAvailable==='function'&&cap.isPluginAvailable(name))return cap.registerPlugin(name);
+    }
+    return null;
+  };
   const enabled=()=>localStorage.getItem(PREF)==='1';
   const setEnabled=value=>{if(value)localStorage.setItem(PREF,'1');else localStorage.removeItem(PREF)};
   async function check(){
@@ -15,7 +25,7 @@
         return {available:!!info?.isAvailable,native:true,info};
       }
       return {available:true,native:true};
-    }catch{return {available:false,native:true}}
+    }catch(error){console.warn('ZOVRO biometric availability check failed',String(error?.code||'unknown'));return {available:false,native:true}}
   }
   async function authenticate(reason='Unlock ZOVRO'){
     const p=plugin();
@@ -57,7 +67,8 @@
     card.innerHTML='<strong>Face ID & Biometric Unlock</strong><p class="muted" style="margin:7px 0 12px">Protect the saved ZOVRO session using the biometric security already enrolled on this device. ZOVRO never receives or stores your face or fingerprint data, and it does not store your raw password for Face ID sign-in.</p>'+
       (status.native&&status.available
         ? `<button class="btn ${on?'ghost':'primary'}" id="zovroBiometricToggle">${on?'Disable biometric unlock':'Enable Face ID / biometrics'}</button>`
-        : '<span class="muted">Biometric unlock will be available on a supported iPhone or Android device.</span>');
+        : '<span class="muted">'+(status.native?'Biometrics unavailable. Check device Face ID settings and retry.':'Native biometric bridge unavailable. Update ZOVRO and retry.')+'</span><button type="button" class="btn ghost" id="zovroBiometricRetry">Retry biometric check</button>');
+    const retry=document.getElementById('zovroBiometricRetry');if(retry)retry.onclick=renderCard;
     const button=document.getElementById('zovroBiometricToggle');if(button)button.onclick=()=>on?disable():enable();
   }
   async function unlockSavedSession(){
@@ -83,10 +94,10 @@
     const saved=await window.ZOVRO_SECURE_SESSION?.hasSavedSession?.();if(!saved)return;
     const host=password.closest('.field')||password.parentElement;if(!host)return;
     const btn=document.createElement('button');
-    btn.type='button';btn.id=LOGIN_BUTTON_ID;btn.className='btn ghost';btn.style.cssText='width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px';
-    btn.innerHTML='<span aria-hidden="true">◉</span> Sign in with Face ID';
+    btn.type='button';btn.id=LOGIN_BUTTON_ID;btn.className='btn primary';btn.style.cssText='width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px';
+    btn.innerHTML='<span aria-hidden="true">◉</span> Sign in with Face ID / biometrics';
     btn.onclick=unlockSavedSession;
-    host.insertAdjacentElement('afterend',btn);
+    host.insertAdjacentElement('beforebegin',btn);
   }
   function shouldProtect(){return enabled()}
   window.ZOVRO_BIOMETRIC={check,authenticate,enable,disable,unlockSavedSession,renderLoginShortcut,shouldProtect,status:()=>({enabled:enabled(),native:!!plugin()})};

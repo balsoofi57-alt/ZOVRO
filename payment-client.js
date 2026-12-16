@@ -27,6 +27,14 @@
     return {plugin:p,config:c};
   }
 
+  // Wallet confirmation is handled by the OS and Stripe, not a second app biometric prompt.
+  let paymentInProgress=false;
+  async function withPaymentLock(action){
+    if(paymentInProgress) throw new Error('A payment is already in progress');
+    paymentInProgress=true;
+    try{return await action()}finally{paymentInProgress=false}
+  }
+
   async function payRequest(requestId){
     if(!requestId) throw new Error('requestId is required');
     const {plugin,config}=await initializeStripe();
@@ -97,5 +105,5 @@
     };
   }
 
-  window.ZOVRO_PAYMENTS={getPaymentConfig,initializeStripe,payRequest,tipRequest,capabilities};
+  window.ZOVRO_PAYMENTS={getPaymentConfig,initializeStripe,payRequest:(id)=>withPaymentLock(()=>payRequest(id)),tipRequest:(id,amount)=>withPaymentLock(()=>tipRequest(id,amount)),capabilities};
 })();
