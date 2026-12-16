@@ -268,7 +268,7 @@
       button.onclick=()=>draft({service:'Roadside Assistance',urgent:true});
       button.prepend((()=>{const n=make('span','z-help-icon');n.innerHTML=svg('bolt');return n})());
       urgent.appendChild(button);
-      urgent.appendChild(make('p','','Urgent roadside assistance · Review your request before sending'));
+      urgent.appendChild(make('p','','Roadside assistance · Review before sending'));
     }
     wrap.appendChild(urgent);
     activeCard=make('section','z-home-active-card');activeCard.id='zHomeActiveRequest';activeCard.hidden=true;
@@ -299,7 +299,7 @@
     activeCard.hidden=!item;
     if(item){
       const rawStatus=String(item.status||'Pending');
-      const stages={Pending:{label:'Request sent',hint:'Waiting for a professional to accept.'},Accepted:{label:'Professional assigned',hint:'Open your request for provider details.'},'In Progress':{label:'Service in progress',hint:'Check your request for the latest updates.'},EnRoute:{label:'Professional on the way',hint:'Open your request for arrival details.'},'On The Way':{label:'Professional on the way',hint:'Open your request for arrival details.'}};
+      const stages={Pending:{label:'Request sent',hint:'Waiting for a professional to accept.'},Accepted:{label:'Professional assigned',hint:'View provider details.'},'In Progress':{label:'Service in progress',hint:'View latest updates.'},EnRoute:{label:'Professional on the way',hint:'View arrival details.'},'On The Way':{label:'Professional on the way',hint:'Open your request for arrival details.'}};
       const stage=stages[rawStatus]||{label:rawStatus,hint:'View your request for details.'};
       const heading=make('div','z-home-active-heading');
       heading.append(make('strong','','Current request'),make('span','z-home-active-status',stage.label));
@@ -320,7 +320,7 @@
     rebookCard.replaceChildren();rebookCard.hidden=!last;
     if(!last)return;
     const copy=make('div','z-home-rebook-copy');
-    copy.append(make('small','','Save time next time'),make('strong','',last.service));
+    copy.append(make('small','','Recent service'),make('strong','',last.service));
     const again=make('button','z-home-rebook-action','Book again');
     again.type='button';
     // Never reuse a previous request's address, description or coordinates.
@@ -336,7 +336,7 @@
       (j.customerId===actor.id||j.providerId===actor.id));
     conversations.sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0));
     if(!conversations.length){
-      threads.appendChild(make('p','z-home-empty','No conversations yet. Chat becomes available after a provider accepts a request.'));
+      threads.appendChild(make('p','z-home-empty','Chat starts when a provider accepts your request.'));
       return;
     }
     for(const j of conversations){
@@ -367,7 +367,7 @@
       const h=page.querySelector(':scope>.sectionHead h2');
       const p=page.querySelector(':scope>.sectionHead p');
       if(h)h.textContent=messages?'Messages':'My Requests';
-      if(p)p.textContent=messages?'Conversations linked to your service requests.':'Manage active and completed service requests.';
+      if(p)p.textContent=messages?'Your service conversations.':'Active and past requests.';
       if(messages)renderThreads();
     };
     const list=byId('jobList');
