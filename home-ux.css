@@ -117,3 +117,23 @@ body.z-silver-layout .top .z-notification-bell:focus-visible{outline:3px solid #
 #zHomeTools .z-home-guide-empty,#zHomeTools .z-home-guide-hint{padding:7px 9px;color:#3c5871;font-size:12px;line-height:1.45;margin:0}
 #zHomeTools .z-home-guide-alert{padding:11px 12px;border:2px solid #b84a44;border-radius:9px;background:#fff0e9;color:#742922;font-size:13px;font-weight:750;line-height:1.45;margin:0}
 #zHomeTools .z-home-search-results button:focus-visible{outline:3px solid #b89246;outline-offset:2px}
+
+/* Compact responsive home polish: presentation only. */
+#zHomeTools .z-home-location-toggle,
+#zHomeTools .z-home-search-field{border-radius:12px;box-shadow:none}
+#zHomeTools .z-home-search-field input{font-size:16px!important}
+#zHomeTools .z-home-voice{min-width:44px;min-height:44px}
+#zHomeTools .z-home-track{min-height:44px}
+#zHomeTools .z-home-help-panel{border-radius:12px}
+#zHomeTools .z-home-active-card,
+#zHomeTools .z-home-rebook-card{border-radius:12px}
+.z-home-thread{border-radius:12px;background:#e7edf4}
+@media(max-width:700px){
+ #zHomeTools .z-home-top-actions{grid-template-columns:minmax(0,1fr);gap:8px}
+ #zHomeTools .z-home-location-toggle{min-height:48px}
+ #zHomeTools .z-home-location-label strong{font-size:13px}
+ #zHomeTools .z-home-help-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ #zHomeTools #zStartRequest{width:100%;min-height:48px!important}
+ #zHomeTools .z-home-help-panel p{max-width:none;text-align:center}
+ #zHomeTools .z-home-search-results{position:relative;top:auto;margin-top:5px}
+}
