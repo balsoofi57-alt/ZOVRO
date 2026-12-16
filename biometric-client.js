@@ -15,7 +15,7 @@
         return {available:!!info?.isAvailable,native:true,info};
       }
       return {available:true,native:true};
-    }catch{return {available:false,native:true}}
+    }catch(error){console.warn('ZOVRO biometric availability check failed',String(error?.code||'unknown'));return {available:false,native:true}}
   }
   async function authenticate(reason='Unlock ZOVRO'){
     const p=plugin();
@@ -57,7 +57,8 @@
     card.innerHTML='<strong>Face ID & Biometric Unlock</strong><p class="muted" style="margin:7px 0 12px">Protect the saved ZOVRO session using the biometric security already enrolled on this device. ZOVRO never receives or stores your face or fingerprint data, and it does not store your raw password for Face ID sign-in.</p>'+
       (status.native&&status.available
         ? `<button class="btn ${on?'ghost':'primary'}" id="zovroBiometricToggle">${on?'Disable biometric unlock':'Enable Face ID / biometrics'}</button>`
-        : '<span class="muted">Biometric unlock will be available on a supported iPhone or Android device.</span>');
+        : '<span class="muted">'+(status.native?'Biometrics unavailable. Check device Face ID settings and retry.':'Native biometric bridge unavailable. Update ZOVRO and retry.')+'</span><button type="button" class="btn ghost" id="zovroBiometricRetry">Retry biometric check</button>');
+    const retry=document.getElementById('zovroBiometricRetry');if(retry)retry.onclick=renderCard;
     const button=document.getElementById('zovroBiometricToggle');if(button)button.onclick=()=>on?disable():enable();
   }
   async function unlockSavedSession(){
