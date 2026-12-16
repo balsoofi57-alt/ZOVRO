@@ -117,3 +117,22 @@ body.z-silver-layout .top .z-notification-bell:focus-visible{outline:3px solid #
 #zHomeTools .z-home-guide-empty,#zHomeTools .z-home-guide-hint{padding:7px 9px;color:#3c5871;font-size:12px;line-height:1.45;margin:0}
 #zHomeTools .z-home-guide-alert{padding:11px 12px;border:2px solid #b84a44;border-radius:9px;background:#fff0e9;color:#742922;font-size:13px;font-weight:750;line-height:1.45;margin:0}
 #zHomeTools .z-home-search-results button:focus-visible{outline:3px solid #b89246;outline-offset:2px}
+
+/* ZOVRO 2.0 visual-only pilot: existing controls, states and handlers remain intact. */
+body.z-silver-layout #zHomeTools{margin:12px 0 18px}
+#zHomeTools .z-home-top-actions{gap:10px}
+#zHomeTools .z-home-location-toggle{background:#12336b;border-color:#607da6;border-radius:12px;box-shadow:none}
+#zHomeTools .z-home-search-field{background:#f3f5f7;border-color:#c3cedd;border-radius:12px;box-shadow:none}
+#zHomeTools .z-home-help-panel{background:#12336b;border-color:#607da6;border-radius:14px;padding:12px}
+#zHomeTools #zStartRequest{background:#d5dae2!important;color:#12336b!important;border-color:#d5dae2!important;border-radius:10px!important;min-height:48px!important}
+#zHomeTools .z-home-rebook-action{background:#d5dae2;color:#12336b;border-color:#d5dae2}
+#zHomeTools .z-home-active-card,#zHomeTools .z-home-rebook-card{background:#163b70;border-color:#7891b4;box-shadow:none}
+.z-home-thread{background:#fff;border-color:#d5dae2;border-radius:12px}
+.z-notifications-sheet{background:#f3f5f7;border-color:#d5dae2}
+@media(max-width:700px){
+ #zHomeTools .z-home-top-actions{grid-template-columns:minmax(0,1fr)}
+ #zHomeTools .z-home-help-panel{flex-wrap:wrap}
+ #zHomeTools #zStartRequest{width:100%;white-space:normal}
+ body.z-silver-layout nav.bottom.z-simple-nav.z-home-bottom-nav{background:#12336b!important;border-color:#607da6!important;box-shadow:none!important}
+ body.z-silver-layout nav.bottom.z-home-bottom-nav button.active{background:#d5dae2!important;color:#12336b!important}
+}
