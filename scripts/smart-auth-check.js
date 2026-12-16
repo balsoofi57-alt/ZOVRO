@@ -17,8 +17,8 @@ assert.doesNotMatch(client,/\/auth\/login|\/auth\/register|localStorage\.removeI
 console.log('Smart sign-in progressive enhancement: syntax, web delivery, mobile bundle, legacy fallback PASS');
 
 assert.match(client,/typeof authMode==='undefined'/,'Sign-in mode must use state rather than translated heading');
-assert.match(client,/biometric\?\.native===true/,'Only native biometric integration can offer quick unlock');
-assert.match(client,/isNativeSecure\?\.\(\)===true/,'Quick unlock requires native secure storage');
+assert.match(client,/isNativePlatform\?\.\(\)===true/,'Only native apps expose Face ID entry');
+assert.match(client,/biometric\.unlockSavedSession\(\)/,'Unlock delegates to protected session');
 assert.match(client,/!\$\('zovroFaceIdLogin'\)/,'Avoid duplicate Face ID actions');
 
 function element(tag){
@@ -43,7 +43,7 @@ let domReady,refresh;
 const plugins={enabled:true,native:false};
 const context={
  authMode:'login',
- window:{ZOVRO_BIOMETRIC:{status:()=>plugins},ZOVRO_SECURE_SESSION:{isNativeSecure:()=>true}},
+ window:{Capacitor:{isNativePlatform:()=>plugins.native},ZOVRO_BIOMETRIC:{status:()=>plugins},ZOVRO_SECURE_SESSION:{isNativeSecure:()=>true}},
  document:{
   readyState:'loading',getElementById:id=>elements[id]||null,
   createElement:element,addEventListener:(event,handler)=>{if(event==='DOMContentLoaded')domReady=handler}
@@ -71,6 +71,6 @@ assert.equal(context.window.ZOVRO_SMART_AUTH.registerProvider('Unknown',()=>{}),
 assert.equal(context.window.ZOVRO_SMART_AUTH.registerProvider('Apple',()=>{}),true);
 assert.equal(context.window.ZOVRO_SMART_AUTH.registerProvider('Apple',()=>{}),false,'Duplicate provider buttons must be rejected');
 assert.equal(context.window.ZOVRO_SMART_AUTH.registerProvider('Google',()=>{}),true);
-panel.children.find(child=>child.textContent==='Use phone and password').onclick();
-assert.equal(phone.focused,true,'Legacy phone and password must remain one tap away');
+assert.equal(panel.children.some(child=>child.textContent==='Use phone and password'),false,'Redundant password tile removed');
+assert.equal(form.hidden,false,'Password form remains available');
 console.log('Smart sign-in simulated DOM: login/register state, native biometric gate, provider uniqueness, password fallback PASS');
