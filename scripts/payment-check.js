@@ -23,3 +23,23 @@ console.log('ZOVRO pending-payment change-order source guard passed.');
 
 const quoteRoute=source.slice(source.indexOf('const quote='),source.indexOf('const changeOrder='));
 assert.match(quoteRoute,/if\(\['payment_pending','paid_held','released','refund_pending'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Quotes must reject pending payments');
+
+async function retryKeysCheck(){
+  process.env.STRIPE_SECRET_KEY='sk_test_mock_only';
+  delete require.cache[require.resolve('../backend/payments')];
+  const p=require('../backend/payments');
+  const originalFetch=global.fetch;
+  const calls=[];
+  global.fetch=async (url,options)=>{calls.push({url,key:options.headers['idempotency-key'],body:options.body});return {ok:true,json:async()=>({id:'pi_mock'})}};
+  try{
+    const args={requestId:'req_mock',customerId:'customer_mock',providerId:'provider_mock',amountCents:1000,stripeCustomerId:'cus_mock'};
+    for(const fn of [()=>p.createPaymentIntent(args),()=>p.createTipPaymentIntent(args),()=>p.createTransfer({requestId:args.requestId,providerAccountId:'acct_mock',amountCents:850,chargeId:'ch_mock'}),()=>p.createRefund({requestId:args.requestId,paymentIntentId:'pi_mock',amountCents:100})]){
+      await fn();await fn();
+      const [a,b]=calls.slice(-2);
+      assert.ok(a.key);assert.equal(a.key,b.key);assert.equal(a.body,b.body);
+    }
+    assert.equal(new Set(calls.map(c=>c.key)).size,4);
+    console.log('Mock Stripe retry keys passed.');
+  }finally{global.fetch=originalFetch;delete process.env.STRIPE_SECRET_KEY;}
+}
+retryKeysCheck().catch(e=>{console.error(e);process.exitCode=1});
