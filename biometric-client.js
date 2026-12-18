@@ -77,6 +77,7 @@
     const result=await session?.unlockWithBiometrics?.();
     if(!result?.ok){
       const reason=result?.reason;
+      if(reason==='in-progress'||reason==='session-changed')return false;
       if(reason==='no-saved-session'||reason==='session-expired')toastSafe('Sign in with your phone and password once, then use Face ID next time.');
       else if(reason==='verification-failed')toastSafe('Face ID sign-in was canceled or could not be verified.');
       else toastSafe('Face ID / biometrics are not available. Sign in with your password.');
