@@ -36,6 +36,13 @@ async function safePaymentRouter(req,res,next){try{
     const expectsBody=(['quote','change-order'].includes(action)&&actor.role==='provider')||(action==='tip-intent'&&actor.role==='customer')||(action==='refund'&&['customer','admin'].includes(actor.role));
     // Read request bodies before acquiring the queue so a slow upload cannot hold it.
     const parsedBody=expectsBody?await body(req):undefined;
+    if(expectsBody){
+      if(!parsedBody||typeof parsedBody!=='object'||Array.isArray(parsedBody))return json(res,400,{error:'Payment body must be an object'});
+      if(['quote','change-order','tip-intent'].includes(action)){
+        const limit=action==='tip-intent'?100000:5000000;
+        if(!Number.isSafeInteger(parsedBody.amountCents)||parsedBody.amountCents<100||parsedBody.amountCents>limit)return json(res,400,{error:'Amount must be a valid integer in cents'});
+      }
+    }
     return await serializePaymentEvent(()=>paymentRouter(req,res,next,parsedBody));
   }
   return await paymentRouter(req,res,next);
