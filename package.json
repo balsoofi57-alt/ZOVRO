@@ -6,7 +6,7 @@
     "start": "node backend/server.js",
     "test:e2e": "node scripts/e2e-smoke.js",
     "product:check": "node scripts/product-expansion-check.js",
-    "payment:check": "node scripts/payment-check.js",
+    "payment:check": "node scripts/payment-check.js && node --test scripts/payment-concurrency-check.test.js",
     "payment:saved-card-check": "node scripts/saved-card-check.js",
     "push:check": "node scripts/push-check.js",
     "cors:check": "node scripts/cors-security-check.js",
