@@ -13,7 +13,7 @@ function deferred(){
   return {promise,resolve};
 }
 
-function harness(request){
+function harness(request,{holdRefund=false}={}){
   const secret='regression-only';
   const state={
     requests:[{id:'req_1',customerId:'customer',providerId:'provider',quotedAmountCents:1000,providerAmountCents:900,...request}],
@@ -22,7 +22,7 @@ function harness(request){
     audit:[],notifications:[]
   };
   const entered=deferred(), release=deferred();
-  const calls=[];
+  const calls=[],refundAmounts=[];
   const stripe={
     configured:()=>true, currency:'usd',
     moneySplit:amountCents=>({amountCents,platformFeeCents:100,providerAmountCents:amountCents-100}),
@@ -35,7 +35,7 @@ function harness(request){
       calls.push('transfer'); entered.resolve(); await release.promise;
       return {id:'tr_mock'};
     },
-    createRefund:async()=>{calls.push('refund');return {id:'re_mock',status:'pending'};}
+    createRefund:async({amountCents})=>{calls.push('refund');refundAmounts.push(amountCents);if(holdRefund){entered.resolve();await release.promise;}return {id:'re_mock',status:'pending'};}
   };
   let router;
   const fakeHttp={createServer:handler=>{router=handler;return {};}};
@@ -64,7 +64,7 @@ function harness(request){
       Promise.resolve(router(req,res)).catch(reject);
     });
   }
-  return {state,calls,entered,release,send};
+  return {state,calls,refundAmounts,entered,release,send};
 }
 
 test('a concurrent quote or change order cannot change a payment being initialized', {timeout:5000},async()=>{
@@ -95,4 +95,39 @@ test('a concurrent refund cannot release and refund the same payment', {timeout:
   assert.equal(b.status,409);
   assert.deepEqual(h.calls,['transfer']);
   assert.equal(h.state.requests[0].paymentState,'released');
+});
+
+const refundableRequest={status:'Completed',paymentState:'paid_held',stripePaymentIntentId:'pi_mock',stripeChargeId:'ch_mock'};
+
+test('invalid refund amounts cannot become full refunds or invoke Stripe', {timeout:5000},async()=>{
+  for(const data of [{amountCents:0},{amountCents:-10},{amountCents:1.5},{amountCents:null},{amountCents:''},{amountCents:'100'},{amountCents:true},{amountCents:Number.MAX_SAFE_INTEGER+1},null,[]]){
+    const h=harness(refundableRequest);
+    const result=await h.send('refund','customer',data);
+    assert.equal(result.status,400,JSON.stringify(data));
+    assert.deepEqual(h.calls,[]);
+    assert.equal(h.state.requests[0].paymentState,'paid_held');
+  }
+});
+
+test('explicit partial refund and omitted amount preserve distinct meanings', {timeout:5000},async()=>{
+  for(const [data,expected] of [[{amountCents:100},100],[{},undefined]]){
+    const h=harness(refundableRequest);
+    assert.equal((await h.send('refund','customer',data)).status,202);
+    assert.deepEqual(h.refundAmounts,[expected]);
+    assert.equal(h.state.requests[0].paymentState,'refund_pending');
+  }
+});
+
+test('refund started first prevents concurrent provider release', {timeout:5000},async()=>{
+  const h=harness(refundableRequest,{holdRefund:true});
+  const refund=h.send('refund','customer',{amountCents:100});
+  await h.entered.promise;
+  const transfer=h.send('confirm-completion','customer');
+  await new Promise(resolve=>setImmediate(resolve));
+  h.release.resolve();
+  const [a,b]=await Promise.all([refund,transfer]);
+  assert.equal(a.status,202);
+  assert.equal(b.status,409);
+  assert.deepEqual(h.calls,['refund']);
+  assert.equal(h.state.requests[0].paymentState,'refund_pending');
 });
