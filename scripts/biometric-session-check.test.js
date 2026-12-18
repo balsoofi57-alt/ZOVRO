@@ -130,3 +130,56 @@ test('native packaging includes compatible biometric plugin and iOS Face ID expl
   assert.ok(client.includes('unlockWithBiometrics'));
   assert.ok(!client.includes('ZOVRO_SECURE_SESSION?.get'));
 });
+
+function pause(){
+  let resolve;
+  const promise=new Promise(r=>{resolve=r});
+  return {promise,resolve};
+}
+test('repeated Face ID taps cannot launch overlapping prompts',async()=>{
+  const e=await environment(), entered=pause(), answer=pause();
+  const session=e.context.window.ZOVRO_SECURE_SESSION;
+  let prompts=0;
+  e.context.window.ZOVRO_BIOMETRIC.authenticate=async()=>{prompts++;entered.resolve();return answer.promise};
+  const first=session.unlockWithBiometrics();
+  await entered.promise;
+  const second=session.unlockWithBiometrics();
+  await flush();
+  answer.resolve(true);
+  const [a,b]=await Promise.all([first,second]);
+  assert.equal(prompts,1);
+  assert.equal(b.reason,'in-progress');
+  assert.equal(a.ok,true);
+  assert.equal(e.apiCalls,1);
+});
+test('Face ID prompt cannot activate a changed session or disabled preference',async()=>{
+  for(const change of ['new-login','changed-storage','disabled']){
+    const e=await environment(), entered=pause(), answer=pause();
+    const session=e.context.window.ZOVRO_SECURE_SESSION;
+    e.context.window.ZOVRO_BIOMETRIC.authenticate=async()=>{entered.resolve();return answer.promise};
+    const first=session.unlockWithBiometrics();
+    await entered.promise;
+    if(change==='new-login'){e.context.token='new-token';await session.sync()}
+    if(change==='changed-storage')e.secrets.set('zovroToken','replacement-token');
+    if(change==='disabled')e.context.localStorage.removeItem('zovroBiometricUnlock');
+    answer.resolve(true);
+    assert.equal((await first).reason,'session-changed',change);
+    assert.equal(e.apiCalls,0);
+    assert.equal(e.context.token,change==='new-login'?'new-token':'');
+  }
+});
+test('an old session validation response cannot overwrite a newer login',async()=>{
+  const e=await environment(), entered=pause(), answer=pause();
+  const session=e.context.window.ZOVRO_SECURE_SESSION;
+  e.context.api=async()=>{entered.resolve();return answer.promise};
+  const first=session.unlockWithBiometrics();
+  await entered.promise;
+  e.context.token='new-token';
+  e.context.me={id:'new-user'};
+  await session.sync();
+  answer.resolve({user:{id:'old-user'}});
+  assert.equal((await first).reason,'session-changed');
+  assert.equal(e.context.token,'new-token');
+  assert.equal(e.context.me.id,'new-user');
+  assert.equal(e.secrets.get('zovroToken'),'new-token');
+});
