@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const KEY='zovroToken',BIOMETRIC_PREF='zovroBiometricUnlock';
-  let ready=false,lastKnown='',busy=false,locked=false;
+  let ready=false,lastKnown='',busy=false,locked=false,unlocking=false;
   const plugin=()=>window.Capacitor?.Plugins?.SecureStoragePlugin||null;
   const biometricRequested=()=>localStorage.getItem(BIOMETRIC_PREF)==='1';
   const currentToken=()=>{try{return typeof token!=='undefined'?String(token||''):''}catch{return ''}};
@@ -10,15 +10,18 @@
   async function set(value){const p=plugin();if(p){await p.set({key:KEY,value:String(value||'')});return}sessionStorage.setItem(KEY,String(value||''))}
   async function remove(){const p=plugin();if(p){try{await p.remove({key:KEY})}catch{}return}sessionStorage.removeItem(KEY)}
   async function restoreAccount(){
+    const expected=currentToken();
     try{
       if(typeof api!=='function')return false;
       const user=(await api('/me')).user;
+      if(currentToken()!==expected)return false;
       try{me=user}catch{}
       if(typeof renderAccount==='function')renderAccount();
       if(typeof loadJobs==='function')loadJobs();
       if(window.ZOVRO_PUSH?.syncUser)window.ZOVRO_PUSH.syncUser();
       return true;
     }catch{
+      if(currentToken()!==expected)return false;
       setRuntime('');localStorage.removeItem(KEY);await remove();
       try{me=null}catch{}
       if(typeof renderAccount==='function')renderAccount();
@@ -49,24 +52,35 @@
     return !!(await get());
   }
   async function unlockWithBiometrics(){
-    if(!ready)await initialLoad;
-    if(!biometricRequested()||!locked)return {ok:false,reason:'inactive'};
-    if(!plugin())return {ok:false,reason:'secure-storage-unavailable'};
-    const capacitor=window.Capacitor;
-    if(typeof capacitor?.isNativePlatform==='function'&&!capacitor.isNativePlatform())return {ok:false,reason:'biometrics-unavailable'};
-    const biometric=window.ZOVRO_BIOMETRIC;
-    const status=await biometric?.check?.();
-    if(!status?.native||!status?.available)return {ok:false,reason:'biometrics-unavailable'};
-    if(!(await biometric.authenticate('Sign in to ZOVRO with Face ID')))return {ok:false,reason:'verification-failed'};
-    const saved=await get();
-    if(!saved)return {ok:false,reason:'no-saved-session'};
-    setRuntime(saved);
-    locked=false;
-    if(!(await restoreAccount())){
-      locked=biometricRequested();
-      return {ok:false,reason:'session-expired'};
-    }
-    return {ok:true};
+    // One prompt at a time; never use a prompt to unlock a replacement session.
+    if(unlocking)return {ok:false,reason:'in-progress'};
+    unlocking=true;
+    try{
+      if(!ready)await initialLoad;
+      if(!biometricRequested()||!locked||currentToken())return {ok:false,reason:'inactive'};
+      if(!plugin())return {ok:false,reason:'secure-storage-unavailable'};
+      const capacitor=window.Capacitor;
+      if(typeof capacitor?.isNativePlatform==='function'&&!capacitor.isNativePlatform())return {ok:false,reason:'biometrics-unavailable'};
+      const expected=await get();
+      if(!expected)return {ok:false,reason:'no-saved-session'};
+      const biometric=window.ZOVRO_BIOMETRIC;
+      const status=await biometric?.check?.();
+      if(!status?.native||!status?.available)return {ok:false,reason:'biometrics-unavailable'};
+      if(!biometricRequested()||!locked||currentToken())return {ok:false,reason:'session-changed'};
+      if(!(await biometric.authenticate('Sign in to ZOVRO with Face ID')))return {ok:false,reason:'verification-failed'};
+      const saved=await get();
+      if(!saved)return {ok:false,reason:'no-saved-session'};
+      if(saved!==expected||!biometricRequested()||!locked||currentToken())return {ok:false,reason:'session-changed'};
+      setRuntime(saved);
+      locked=false;
+      if(!(await restoreAccount())){
+        if(currentToken())return {ok:false,reason:'session-changed'};
+        locked=biometricRequested();
+        return {ok:false,reason:'session-expired'};
+      }
+      return {ok:true};
+    }catch{return {ok:false,reason:'verification-failed'}}
+    finally{unlocking=false}
   }
   async function sync(){
     if(!ready||busy)return;busy=true;
