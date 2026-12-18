@@ -192,3 +192,31 @@ test('legitimate payment and tip retry states remain available', {timeout:5000},
     assert.deepEqual(h.calls,['tip']);
   }
 });
+
+
+test('financial routes reject malformed bodies and non-integer cents before side effects', {timeout:5000},async()=>{
+  for(const [action,role,request] of [
+    ['quote','provider',{status:'Accepted',paymentState:'quote_ready'}],
+    ['change-order','provider',{status:'Accepted',paymentState:'quote_ready'}],
+    ['tip-intent','customer',{status:'Completed',paymentState:'released'}]
+  ]){
+    for(const data of [null,[],true,'100',{}, {amountCents:null},{amountCents:true},{amountCents:[1000]},{amountCents:'1000'},{amountCents:100.5},{amountCents:99},{amountCents:0},{amountCents:action==='tip-intent'?100001:5000001}]){
+      const h=harness(request);
+      const result=await h.send(action,role,data);
+      assert.equal(result.status,400,action+' '+JSON.stringify(data));
+      assert.deepEqual(h.calls,[]);
+      assert.equal(h.state.requests[0].quotedAmountCents,1000);
+      assert.equal(h.state.requests[0].paymentState,request.paymentState);
+    }
+  }
+});
+test('integer-cent quote, change order and tip remain functional', {timeout:5000},async()=>{
+  const quote=harness({status:'Accepted',paymentState:'quote_ready'});
+  assert.equal((await quote.send('quote','provider',{amountCents:2000})).status,200);
+  assert.equal(quote.state.requests[0].quotedAmountCents,2000);
+  const order=harness({status:'Accepted',paymentState:'quote_ready'});
+  assert.equal((await order.send('change-order','provider',{amountCents:2000,reason:'Additional work'})).status,201);
+  const tip=harness({status:'Completed',paymentState:'released'});
+  assert.equal((await tip.send('tip-intent','customer',{amountCents:500})).status,201);
+  assert.deepEqual(tip.calls,['tip']);
+});
