@@ -31,6 +31,7 @@ function harness(request,{holdRefund=false}={}){
       calls.push('intent'); entered.resolve(); await release.promise;
       return {intent:{id:'pi_mock',status:'requires_payment_method',client_secret:'mock'},split:{amountCents,platformFeeCents:100,providerAmountCents:amountCents-100}};
     },
+    createTipPaymentIntent:async({amountCents})=>{calls.push('tip');return {intent:{id:'pi_tip_mock',status:'requires_payment_method',client_secret:'mock'},amountCents,providerAmountCents:amountCents};},
     createTransfer:async()=>{
       calls.push('transfer'); entered.resolve(); await release.promise;
       return {id:'tr_mock'};
@@ -130,4 +131,64 @@ test('refund started first prevents concurrent provider release', {timeout:5000}
   assert.equal(b.status,409);
   assert.deepEqual(h.calls,['refund']);
   assert.equal(h.state.requests[0].paymentState,'refund_pending');
+});
+
+const settledStates=['paid_held','released','refund_pending','partially_refunded','refunded','transfer_reversed'];
+
+test('settled and refunded service payments cannot be restarted', {timeout:5000},async()=>{
+  for(const paymentState of settledStates){
+    const h=harness({status:'Completed',paymentState,stripePaymentIntentId:'pi_existing'});
+    h.release.resolve();
+    const result=await h.send('payment-intent','customer');
+    assert.equal(result.status,409,paymentState);
+    assert.deepEqual(h.calls,[]);
+    assert.equal(h.state.requests[0].paymentState,paymentState);
+    assert.equal(h.state.requests[0].stripePaymentIntentId,'pi_existing');
+  }
+});
+
+test('price edits cannot reopen refunded or reversed payment states', {timeout:5000},async()=>{
+  for(const paymentState of settledStates){
+    for(const action of ['quote','change-order']){
+      const h=harness({status:'Accepted',paymentState,stripePaymentIntentId:'pi_existing'});
+      const result=await h.send(action,'provider',{amountCents:2000,reason:'New work'});
+      assert.equal(result.status,409,paymentState+' '+action);
+      assert.equal(h.state.requests[0].quotedAmountCents,1000);
+      assert.equal(h.state.requests[0].paymentState,paymentState);
+    }
+  }
+});
+
+test('cancelled requests cannot initialize a payment or approve a change order', {timeout:5000},async()=>{
+  const h=harness({status:'Cancelled',paymentState:'quote_ready'});
+  h.release.resolve();
+  assert.equal((await h.send('payment-intent','customer')).status,409);
+  assert.deepEqual(h.calls,[]);
+  const order=harness({status:'Cancelled',paymentState:'change_order_pending',changeOrder:{amountCents:1000,approvedAt:null}});
+  assert.equal((await order.send('change-order/approve','customer')).status,409);
+  assert.equal(order.state.requests[0].changeOrder.approvedAt,null);
+  assert.equal(order.state.requests[0].paymentState,'change_order_pending');
+});
+
+test('refunded or reversed tips cannot issue another intent without reconciliation', {timeout:5000},async()=>{
+  for(const tipState of [...settledStates,'payment_pending']){
+    const h=harness({status:'Completed',paymentState:'released',tipState,stripeTipPaymentIntentId:'pi_existing'});
+    assert.equal((await h.send('tip-intent','customer',{amountCents:500})).status,409,tipState);
+    assert.deepEqual(h.calls,[]);
+    assert.equal(h.state.requests[0].tipState,tipState);
+  }
+});
+
+test('legitimate payment and tip retry states remain available', {timeout:5000},async()=>{
+  for(const paymentState of ['quote_ready','payment_pending','failed']){
+    const h=harness({status:'Completed',paymentState});
+    h.release.resolve();
+    assert.equal((await h.send('payment-intent','customer')).status,201,paymentState);
+    assert.deepEqual(h.calls,['intent']);
+  }
+  for(const tipState of [undefined,'failed']){
+    const h=harness({status:'Completed',paymentState:'released',tipState});
+    assert.equal((await h.send('tip-intent','customer',{amountCents:500})).status,201,String(tipState));
+    assert.deepEqual(h.calls,['tip']);
+  }
 });
