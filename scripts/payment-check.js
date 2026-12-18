@@ -16,13 +16,23 @@ console.log('ZOVRO Stripe payment safety check passed.');
 
 // Regression guard: both quote routes must reject price changes during pending payment.
 const assert=require('node:assert/strict');
+
+// Signed but malformed timestamps must not bypass the replay tolerance.
+for(const badTimestamp of ['not-a-number','NaN',String(t)+'.5','0x'+t.toString(16),'1e9','-1','0',String(Number.MAX_SAFE_INTEGER+1),String(t-301),String(t+301)]){
+  const signed=crypto.createHmac('sha256',process.env.STRIPE_WEBHOOK_SECRET).update(`${badTimestamp}.${raw}`).digest('hex');
+  assert.throws(()=>payments.verifyWebhook(raw,`t=${badTimestamp},v1=${signed}`),/timestamp/);
+}
+assert.throws(()=>payments.verifyWebhook(raw,`t=${t},v1=${sig}zz`),/signature/i);
+assert.equal(payments.verifyWebhook(raw,`t=${t},v1=${'0'.repeat(64)},v1=${sig}`).id,'evt_test');
+console.log('ZOVRO webhook timestamp and signature formatting checks passed.');
+
 const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../backend/server-payments.js'),'utf8');
 const changeOrder=source.slice(source.indexOf('const changeOrder='),source.indexOf('const approveOrder='));
-assert.match(changeOrder,/if\(\['payment_pending','paid_held','released','refund_pending'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Change orders must reject pending payments');
+assert.match(changeOrder,/if\(\['payment_pending','paid_held','released','refund_pending','partially_refunded','refunded','transfer_reversed'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Change orders must reject pending payments');
 console.log('ZOVRO pending-payment change-order source guard passed.');
 
 const quoteRoute=source.slice(source.indexOf('const quote='),source.indexOf('const changeOrder='));
-assert.match(quoteRoute,/if\(\['payment_pending','paid_held','released','refund_pending'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Quotes must reject pending payments');
+assert.match(quoteRoute,/if\(\['payment_pending','paid_held','released','refund_pending','partially_refunded','refunded','transfer_reversed'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Quotes must reject pending payments');
 
 async function retryKeysCheck(){
   process.env.STRIPE_SECRET_KEY='sk_test_mock_only';
@@ -39,7 +49,16 @@ async function retryKeysCheck(){
       assert.ok(a.key);assert.equal(a.key,b.key);assert.equal(a.body,b.body);
     }
     assert.equal(new Set(calls.map(c=>c.key)).size,4);
-    console.log('Mock Stripe retry keys passed.');
+    const before=calls.length;
+    for(const amountCents of [0,-1,1.5,null,'100',NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
+      await assert.rejects(()=>p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock',amountCents}),/Refund amount/);
+    }
+    assert.equal(calls.length,before,'Invalid refund amount must never reach Stripe');
+    await p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock'});
+    assert.equal(new URLSearchParams(calls.at(-1).body).has('amount'),false);
+    await p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock',amountCents:100});
+    assert.equal(new URLSearchParams(calls.at(-1).body).get('amount'),'100');
+    console.log('Mock Stripe retry keys and refund amount validation passed.');
   }finally{global.fetch=originalFetch;delete process.env.STRIPE_SECRET_KEY;}
 }
 retryKeysCheck().catch(e=>{console.error(e);process.exitCode=1});

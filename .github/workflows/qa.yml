@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/zovro-product-expansion, feature/face-id-wallet-auth-integration]
+    branches: [main, feature/zovro-product-expansion, feature/face-id-wallet-auth-integration, qa/server-payment-serialization-20261218]
     paths:
       - 'backend/**'
       - 'src/**'

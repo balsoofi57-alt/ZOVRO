@@ -1,6 +1,17 @@
 name: ZOVRO Home Native Preview
 
 on:
+  push:
+    branches: [qa/server-payment-serialization-20261218]
+    paths:
+      - 'secure-session.js'
+      - 'biometric-client.js'
+      - 'smart-auth-client.js'
+      - 'scripts/prepare-mobile.js'
+      - 'scripts/patch-native.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/home-native-preview.yml'
   pull_request:
     branches: [main]
     paths:
@@ -30,12 +41,17 @@ jobs:
           node scripts/prepare-mobile.js
           test -s www/home-ux-client.js
           test -s www/home-ux.css
+          cmp secure-session.js www/secure-session.js
+          cmp biometric-client.js www/biometric-client.js
       - name: Compile unsigned iOS simulator application
         run: |
           set -euo pipefail
           npx --no-install cap add ios
           npx --no-install cap sync ios
           node scripts/patch-native.js
+          cmp secure-session.js ios/App/App/public/secure-session.js
+          cmp biometric-client.js ios/App/App/public/biometric-client.js
+          /usr/libexec/PlistBuddy -c 'Print :NSFaceIDUsageDescription' ios/App/App/Info.plist
           if [[ -d ios/App/App.xcworkspace ]]; then
             container=(-workspace ios/App/App.xcworkspace)
           else
@@ -60,12 +76,16 @@ jobs:
           node scripts/prepare-mobile.js
           test -s www/home-ux-client.js
           test -s www/home-ux.css
+          cmp secure-session.js www/secure-session.js
+          cmp biometric-client.js www/biometric-client.js
       - name: Compile Android debug application
         run: |
           set -euo pipefail
           npx --no-install cap add android
           npx --no-install cap sync android
           node scripts/patch-native.js
+          cmp secure-session.js android/app/src/main/assets/public/secure-session.js
+          cmp biometric-client.js android/app/src/main/assets/public/biometric-client.js
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
