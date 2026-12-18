@@ -39,7 +39,16 @@ async function retryKeysCheck(){
       assert.ok(a.key);assert.equal(a.key,b.key);assert.equal(a.body,b.body);
     }
     assert.equal(new Set(calls.map(c=>c.key)).size,4);
-    console.log('Mock Stripe retry keys passed.');
+    const before=calls.length;
+    for(const amountCents of [0,-1,1.5,null,'100',NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
+      await assert.rejects(()=>p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock',amountCents}),/Refund amount/);
+    }
+    assert.equal(calls.length,before,'Invalid refund amount must never reach Stripe');
+    await p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock'});
+    assert.equal(new URLSearchParams(calls.at(-1).body).has('amount'),false);
+    await p.createRefund({requestId:'req_mock',paymentIntentId:'pi_mock',amountCents:100});
+    assert.equal(new URLSearchParams(calls.at(-1).body).get('amount'),'100');
+    console.log('Mock Stripe retry keys and refund amount validation passed.');
   }finally{global.fetch=originalFetch;delete process.env.STRIPE_SECRET_KEY;}
 }
 retryKeysCheck().catch(e=>{console.error(e);process.exitCode=1});
