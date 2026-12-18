@@ -16,6 +16,16 @@ console.log('ZOVRO Stripe payment safety check passed.');
 
 // Regression guard: both quote routes must reject price changes during pending payment.
 const assert=require('node:assert/strict');
+
+// Signed but malformed timestamps must not bypass the replay tolerance.
+for(const badTimestamp of ['not-a-number','NaN',String(t)+'.5','0x'+t.toString(16),'1e9','-1','0',String(Number.MAX_SAFE_INTEGER+1),String(t-301),String(t+301)]){
+  const signed=crypto.createHmac('sha256',process.env.STRIPE_WEBHOOK_SECRET).update(`${badTimestamp}.${raw}`).digest('hex');
+  assert.throws(()=>payments.verifyWebhook(raw,`t=${badTimestamp},v1=${signed}`),/timestamp/);
+}
+assert.throws(()=>payments.verifyWebhook(raw,`t=${t},v1=${sig}zz`),/signature/i);
+assert.equal(payments.verifyWebhook(raw,`t=${t},v1=${'0'.repeat(64)},v1=${sig}`).id,'evt_test');
+console.log('ZOVRO webhook timestamp and signature formatting checks passed.');
+
 const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../backend/server-payments.js'),'utf8');
 const changeOrder=source.slice(source.indexOf('const changeOrder='),source.indexOf('const approveOrder='));
 assert.match(changeOrder,/if\(\['payment_pending','paid_held','released','refund_pending','partially_refunded','refunded','transfer_reversed'\]\.includes\(r\.paymentState\)\)return json\(res,409/,'Change orders must reject pending payments');
